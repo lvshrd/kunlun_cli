@@ -20,6 +20,7 @@
 | 列出评论 | `kunlun-cli docs comments list --file-token <document_id> [--file-type docx] [--all] [--page-size N] [--page-token T] [--is-whole] [--is-solved] [--raw]` |
 | 读取评论 | `kunlun-cli docs comments get --file-token <document_id> --comment <comment_id> [--raw]` |
 | 添加全文评论 | `kunlun-cli docs comments create --file-token <document_id> --text "内容" [--dry-run]`；长文本用 `--file` 或 `--stdin` |
+| 修改评论正文 | `kunlun-cli docs comments update --file-token <document_id> --comment <comment_id> --text "新内容" [--dry-run]`；自动定位首条 reply，无需 `--reply`，执行后读回核对 `verified` |
 | 解决或重开评论 | `kunlun-cli docs comments resolve --file-token <document_id> --comment <comment_id> [--solved=false] [--dry-run]` |
 | 列出回复 | `kunlun-cli docs comments replies list --file-token <document_id> --comment <comment_id> [--all] [--page-size N]` |
 | 修改回复 | `kunlun-cli docs comments replies update --file-token <document_id> --comment <comment_id> --reply <reply_id> --text "新内容" [--dry-run]` |
@@ -29,7 +30,7 @@
 
 `--path` 相对"我的空间"根目录，按 `/` 或 `\` 分段，逐层做完整名称精确匹配；同名多个返回 `error.type: ambiguous` 与候选，不自动选择。缺失目录及之后所有层级都会新建，创建顺序自上而下；中途失败时 `data.created_folders` 保留已建 token，不回滚、不重试。`--dry-run` 配合 `--path` 会读取目录树（`reads_performed: true`），返回 `existing_folders`、`folders_to_create` 和预计的 `folder_token`，但不创建任何目录或文档；纯本地正文预览则 `reads_performed: false`。`--path`、`--folder-token`、`--folder` 三者互斥。创建文件夹需要默认授权中的 `drive:drive`，旧登录态须重新 `auth login`。
 
-评论命令的 `--file-token` 可直接使用 `docs create` 返回的 document_id。`--file-type` 默认 `docx`；新增评论只接受 `doc`/`docx`，列取、读取、解决状态和回复操作还接受 `sheet`/`file`/`slides`。评论输出把 `text_run` 文本拼成可读 `text`，不保真 at、链接、图片等元素；`--raw` 才返回平台原始评论对象。创建、修改、删除、解决均支持 `--dry-run` 离线预览；`resolve` 执行后会读回核对 `verified`，不一致时按失败处理。平台没有提供新增回复接口，因此不支持回复评论，只能新增全文评论。
+评论命令的 `--file-token` 可直接使用 `docs create` 返回的 document_id。`--file-type` 默认 `docx`；新增评论只接受 `doc`/`docx`，列取、读取、解决状态和回复操作还接受 `sheet`/`file`/`slides`。评论输出把每条 reply 的 `text_run` 文本拼成可读 `text`，并保留 `is_whole`、`quote`（局部评论引用的原文）、`replies`；不保真 at、链接、图片等元素，`--raw` 才返回平台原始评论对象。创建、修改、删除、解决均支持 `--dry-run` 离线预览；`resolve` 执行后会读回核对 `verified`，不一致时按失败处理。平台没有提供新增回复接口，因此 CLI 不能新建线程回复；可以列出、修改、删除已有回复，也可以新增和修改全文评论（`docs comments update` 自动改首条 reply，用户无需接触 reply_id）。
 
 编辑要求在单个纯文本 run 的普通段落或一至三级标题内唯一匹配，不能跨 run，不支持空替换或批量替换。无法完整读取时拒绝编辑。修改后读回核对；网络错误不盲目重试。
 

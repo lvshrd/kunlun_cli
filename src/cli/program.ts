@@ -64,6 +64,7 @@ export function formatHelp(routes: Route[]): string {
     '  kunlun-cli docs read --name "Exact document title"',
     '  kunlun-cli docs comments list --file-token <document_id>',
     '  kunlun-cli docs comments create --file-token <document_id> --text "Please review"',
+    '  kunlun-cli docs comments update --file-token <document_id> --comment <comment_id> --text "Revised review"',
     "  kunlun-cli sheets read --spreadsheet <token> --range <sheet-id!A1:C20>",
     "  kunlun-cli bitable tables --app <token> --all",
     "",

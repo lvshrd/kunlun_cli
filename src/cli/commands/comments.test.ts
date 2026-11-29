@@ -30,6 +30,56 @@ test("评论创建命令执行请求并输出归一化评论，dry-run 不联网
   })
 })
 
+test("评论正文更新命令无需 reply id 且执行后读回核对", async () => {
+  await withApp(async invoke => {
+    const preview = await invoke(["docs", "comments", "update", "--file-token", "dox_1", "--comment", "c_1", "--text", "新内容", "--dry-run"], [])
+    assert.equal(preview.code, 0)
+    assert.equal(preview.payload.data.dry_run, true)
+    assert.equal(preview.payload.data.text_length, 3)
+    assert.equal(preview.requests.length, 0)
+
+    const body = (text: string) => ({ code: 0, data: { comment_id: "c_1", user_id: "ou_1", is_solved: false, reply_list: { replies: [{ reply_id: "r_1", user_id: "ou_1", content: { elements: [{ type: "text_run", text_run: { text } }] } }] } } })
+    const result = await invoke(["docs", "comments", "update", "--file-token", "dox_1", "--comment", "c_1", "--text", "新内容"], [
+      body("旧内容"),
+      { code: 0, data: {} },
+      body("新内容"),
+    ])
+    assert.equal(result.code, 0)
+    assert.deepEqual(result.payload.data, {
+      identity: "user", fileToken: "dox_1", fileType: "docx",
+      comment_id: "c_1", text: "新内容", verified: true,
+    })
+    assert.deepEqual(result.requests.map(request => request.url.pathname), [
+      "/open-apis/drive/v1/files/dox_1/comments/c_1",
+      "/open-apis/drive/v1/files/dox_1/comments/c_1/replies/r_1",
+      "/open-apis/drive/v1/files/dox_1/comments/c_1",
+    ])
+    assert.equal(result.requests[1]?.url.searchParams.get("file_type"), "docx")
+    assert.deepEqual(JSON.parse(String(result.requests[1]?.init?.body)), { content: { elements: [{ type: "text_run", text_run: { text: "新内容" } }] } })
+  })
+})
+
+test("评论列表可用 --raw 返回局部评论引用字段", async () => {
+  await withApp(async invoke => {
+    const result = await invoke(["docs", "comments", "list", "--file-token", "dox_1", "--all", "--raw"], [
+      { code: 0, data: { items: [{
+        comment_id: "c_local", user_id: "ou_1", is_solved: false, is_whole: false, quote: "选中的文本",
+        reply_list: { replies: [
+          { reply_id: "r_1", user_id: "ou_1", content: { elements: [{ type: "text_run", text_run: { text: "局部评论" } }] } },
+          { reply_id: "r_2", user_id: "ou_1", content: { elements: [{ type: "text_run", text_run: { text: "回复测试" } }] } },
+        ] },
+      }], has_more: false } },
+    ])
+    assert.equal(result.code, 0)
+    assert.equal(result.payload.data.items[0].is_whole, false)
+    assert.equal(result.payload.data.items[0].quote, "选中的文本")
+    assert.equal(result.payload.data.items[0].text, "局部评论\n回复测试")
+    assert.equal(result.payload.data.items[0].replies.length, 2)
+    assert.equal(result.payload.data.items[0].raw.quote, "选中的文本")
+    assert.equal(result.requests[0]?.url.searchParams.get("file_type"), "docx")
+  })
+})
+
 test("解决与重开评论带读回核对，回复列表携带评论 ID", async () => {
   await withApp(async invoke => {
     const reopened = await invoke(["docs", "comments", "resolve", "--file-token", "dox_1", "--comment", "c_1", "--solved=false"], [

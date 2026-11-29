@@ -9,6 +9,7 @@ import {
   requireText,
   resolveComment,
   resolveTarget,
+  updateComment,
   updateReply,
   deleteReply,
   type CommentTarget,
@@ -28,6 +29,7 @@ export function commentsRoutes(): Route[] {
     { path: ["docs", "comments", "list"], summary: "List cloud document comments; --file-token <token> [--file-type docx] [--all] [--page-size N] [--page-token T] [--is-whole] [--is-solved]", run: list },
     { path: ["docs", "comments", "get"], summary: "Get one comment and its replies; --file-token <token> --comment <id> [--file-type docx] [--raw]", run: get },
     { path: ["docs", "comments", "create"], summary: "Create a whole-document comment; --file-token <token> --text <text> [--file-type docx] [--dry-run]", run: create },
+    { path: ["docs", "comments", "update"], summary: "Update comment text without a reply ID; --file-token <token> --comment <id> --text <text> [--file-type docx] [--dry-run]", run: edit },
     { path: ["docs", "comments", "resolve"], summary: "Resolve or reopen a comment; --file-token <token> --comment <id> [--solved=false] [--dry-run]", run: resolve },
     { path: ["docs", "comments", "replies", "list"], summary: "List replies of a comment; --file-token <token> --comment <id> [--all] [--page-size N] [--page-token T]", run: listReply },
     { path: ["docs", "comments", "replies", "update"], summary: "Update reply text; --file-token <token> --comment <id> --reply <id> --text <text> [--dry-run]", run: update },
@@ -36,7 +38,7 @@ export function commentsRoutes(): Route[] {
 }
 
 async function list(invocation: Invocation): Promise<void> {
-  validateFlags(invocation, ["file-token", "file-type", "page-size", "page-token", "as", "raw"], ["all", "is-whole", "is-solved"])
+  validateFlags(invocation, ["file-token", "file-type", "page-size", "page-token", "as"], ["all", "is-whole", "is-solved", "raw"])
   noPositionals(invocation, "docs comments list")
   const target = resolveTarget({ fileToken: strFlag(invocation.flags, "file-token"), fileType: strFlag(invocation.flags, "file-type") })
   const options = pageOptions(invocation)
@@ -84,6 +86,22 @@ async function create(invocation: Invocation): Promise<void> {
     comment,
     ...(target.fileType === "docx" && app.config.webBaseUrl ? { document_url: documentUrl(app.config.webBaseUrl, target.fileToken) } : {}),
   })
+}
+
+async function edit(invocation: Invocation): Promise<void> {
+  validateFlags(invocation, ["file-token", "file-type", "comment", "text", "content", "file", "as"], ["stdin", "dry-run"])
+  noPositionals(invocation, "docs comments update")
+  const target = resolveTarget({ fileToken: strFlag(invocation.flags, "file-token"), fileType: strFlag(invocation.flags, "file-type") })
+  const commentId = requireId(strFlag(invocation.flags, "comment"), "--comment")
+  const text = commentText(invocation)
+  const identity = identityOf(invocation)
+  if (boolFlag(invocation.flags, "dry-run")) {
+    printOk({ dry_run: true, identity, ...target, comment_id: commentId, text_length: text.length })
+    return
+  }
+  const app = requireApp()
+  const result = await updateComment(app.client, await tokenFor(app, identity), target, commentId, text)
+  printOk({ identity, ...target, ...result })
 }
 
 async function resolve(invocation: Invocation): Promise<void> {

@@ -29,6 +29,7 @@ export interface Comment {
   text: string
   is_solved: boolean
   is_whole?: boolean
+  quote?: string
   create_time?: number
   update_time?: number
   replies: Reply[]
@@ -131,6 +132,8 @@ export function normalizeComment(raw: unknown, options: { includeRaw?: boolean }
     has_more_replies: replyList.has_more === true,
   }
   if (typeof item.is_whole === "boolean") comment.is_whole = item.is_whole
+  const quote = str(item.quote)?.trim()
+  if (quote) comment.quote = quote
   if (typeof item.create_time === "number") comment.create_time = item.create_time
   if (typeof item.update_time === "number") comment.update_time = item.update_time
   const next = str(replyList.page_token)?.trim()
@@ -175,6 +178,28 @@ export async function getComment(api: OpenApi, token: string, target: CommentTar
     token,
     query: typeQuery(target),
   }), options)
+}
+
+export async function updateComment(
+  api: OpenApi,
+  token: string,
+  target: CommentTarget,
+  commentId: string,
+  text: string,
+): Promise<{ comment_id: string; text: string; verified: boolean }> {
+  const before = await getComment(api, token, target, commentId)
+  const replyId = before.replies[0]?.reply_id
+  if (!replyId) {
+    throw new CliError("not_found", "Comment has no reply to update", "Inspect the comment before retrying; the comment may be empty or unavailable.", { comment_id: commentId })
+  }
+  await updateReply(api, token, target, commentId, replyId, text)
+  const after = await getComment(api, token, target, commentId)
+  if (after.replies[0]?.text !== text) {
+    throw new CliError("verification", "The comment update was not confirmed by read-back", "Inspect the comment before retrying; no automatic retry was performed.", {
+      comment_id: commentId, expected: text, actual: after.replies[0]?.text ?? null,
+    })
+  }
+  return { comment_id: commentId, text, verified: true }
 }
 
 export async function createComment(api: OpenApi, token: string, target: CommentTarget, text: string, options: { includeRaw?: boolean } = {}): Promise<Comment> {

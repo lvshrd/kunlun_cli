@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import type { CallRequest, OpenApi } from "../../client/http.ts"
 import { CliError } from "../../errors.ts"
-import { createComment, deleteReply, listComments, requireText, resolveComment, resolveTarget, updateReply } from "./comments.ts"
+import { createComment, deleteReply, listComments, requireText, resolveComment, resolveTarget, updateComment, updateReply } from "./comments.ts"
 
 const target = (kind: "read" | "write" = "read") => resolveTarget({ fileToken: "dox_1", fileType: undefined }, kind)
 
@@ -59,6 +59,77 @@ test("解决评论写后读回不一致时返回 verification 而不是声称成
   }
   await assert.rejects(
     () => resolveComment(api, "token", target(), "c_1", true),
+    (err: unknown) => err instanceof CliError && err.type === "verification" && (err.data as { comment_id: string }).comment_id === "c_1",
+  )
+})
+
+test("评论正文更新自动定位首条 reply 并读回核对", async () => {
+  const calls: CallRequest[] = []
+  let stored = "旧内容"
+  const api: OpenApi = {
+    async call(request) {
+      calls.push(request)
+      if (request.method === "GET") {
+        return {
+          code: 0,
+          data: {
+            comment_id: "c_1",
+            user_id: "ou_1",
+            is_solved: false,
+            reply_list: {
+              replies: [{
+                reply_id: "r_1",
+                user_id: "ou_1",
+                content: { elements: [{ type: "text_run", text_run: { text: stored } }] },
+              }],
+            },
+          },
+        }
+      }
+      stored = "新内容"
+      return { code: 0, data: {} }
+    },
+  }
+  const result = await updateComment(api, "token", target(), "c_1", "新内容")
+  assert.deepEqual(result, { comment_id: "c_1", text: "新内容", verified: true })
+  assert.deepEqual(calls.map(call => call.method), ["GET", "PUT", "GET"])
+  assert.equal(calls[1]?.path, "/open-apis/drive/v1/files/dox_1/comments/c_1/replies/r_1")
+  assert.deepEqual(calls[1]?.body, { content: { elements: [{ type: "text_run", text_run: { text: "新内容" } }] } })
+})
+
+test("评论正文更新在无 reply 或读回不一致时不声称成功", async () => {
+  const empty: OpenApi = {
+    async call() { return { code: 0, data: { comment_id: "c_1", user_id: "ou_1", is_solved: false, reply_list: { replies: [] } } } },
+  }
+  await assert.rejects(
+    () => updateComment(empty, "token", target(), "c_1", "新内容"),
+    (err: unknown) => err instanceof CliError && err.type === "not_found",
+  )
+
+  let calls = 0
+  const mismatch: OpenApi = {
+    async call(request) {
+      calls++
+      if (request.method === "PUT") return { code: 0, data: {} }
+      return {
+        code: 0,
+        data: {
+          comment_id: "c_1",
+          user_id: "ou_1",
+          is_solved: false,
+          reply_list: {
+            replies: [{
+              reply_id: "r_1",
+              user_id: "ou_1",
+              content: { elements: [{ type: "text_run", text_run: { text: calls === 1 ? "旧内容" : "不一致" } }] },
+            }],
+          },
+        },
+      }
+    },
+  }
+  await assert.rejects(
+    () => updateComment(mismatch, "token", target(), "c_1", "新内容"),
     (err: unknown) => err instanceof CliError && err.type === "verification" && (err.data as { comment_id: string }).comment_id === "c_1",
   )
 })
