@@ -2,6 +2,7 @@ import type { CallRequest, OpenApi } from "../../client/http.ts"
 import { CliError } from "../../errors.ts"
 import { isRecord, str } from "../../json.ts"
 import { chunk, contentToBlocks, type DocBlock } from "./blocks.ts"
+import { identifier } from "../table-common.ts"
 import { inspectBlocks } from "./read.ts"
 
 const batchSize = 50
@@ -17,8 +18,9 @@ export async function createDocument(
   token: string,
   input: { title: string; content: string; folderToken?: string },
 ): Promise<CreatedDocument> {
+  if (input.title.length < 1 || input.title.length > 800) throw new CliError("usage", "Document title must be 1 to 800 characters")
   const body: Record<string, string> = { title: input.title }
-  if (input.folderToken) body.folder_token = input.folderToken
+  if (input.folderToken) body.folder_token = identifier(input.folderToken, "folder token")
   const created = await api.call({
     method: "POST",
     path: "/open-apis/docx/v1/documents",

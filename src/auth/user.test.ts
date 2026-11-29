@@ -22,12 +22,12 @@ test("默认登录请求文档、表格和 OKR 读写权限", () => {
   assert.equal(url.searchParams.get("response_type"), "code")
   assert.equal(url.searchParams.get("state"), "state-1")
   assert.equal(url.searchParams.get("app_id"), null)
-  assert.equal(url.searchParams.get("scope"), "docx:document drive:drive.metadata:readonly drive:drive:readonly space:document:retrieve sheets:spreadsheet bitable:app okr:okr")
+  assert.equal(url.searchParams.get("scope"), "docx:document drive:drive space:document:retrieve sheets:spreadsheet bitable:app okr:okr")
 })
 
 test("文档授权链接保留并编码业务权限，去重且规范空白", () => {
-  const url = new URL(buildAuthorizeUrl(config, "state-1", "  docx:document\n docx:document  drive:drive:readonly "))
-  assert.equal(url.searchParams.get("scope"), "docx:document drive:drive:readonly")
+  const url = new URL(buildAuthorizeUrl(config, "state-1", "  docx:document\n docx:document  drive:drive "))
+  assert.equal(url.searchParams.get("scope"), "docx:document drive:drive")
   assert.equal(url.searchParams.get("redirect_uri"), config.redirectUrl)
   assert.equal(url.searchParams.get("state"), "state-1")
 })
@@ -38,7 +38,7 @@ test("允许只请求 OKR 权限", () => {
 })
 
 test("拒绝空 scope、未知权限、通配符、逗号分隔及有效无效混合输入", () => {
-  for (const scope of ["", "  ", "*", "all", "docx:document:readonly", "im:message", "docx:document im:message", "docx:document,drive:drive:readonly", "docx:document&scope=im:message"]) {
+  for (const scope of ["", "  ", "*", "all", "docx:document:readonly", "im:message", "docx:document im:message", "docx:document,drive:drive", "docx:document&scope=im:message"]) {
     assert.throws(
       () => buildAuthorizeUrl(config, "s", scope),
       (err: unknown) => err instanceof CliError && err.type === "usage",

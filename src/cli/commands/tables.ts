@@ -83,7 +83,7 @@ export function tableRoutes(): Route[] {
         if (values!.length > parsed.rows || values![0]!.length !== parsed.columns || (command === "write" && values!.length !== parsed.rows)) throw new CliError("usage", "Matrix dimensions must match the range; append permits fewer rows")
       }
       const dryRun = boolFlag(i.flags, "dry-run")
-      await execute(i, dryRun, mutating ? ["sheets:spreadsheet", "drive:drive"] : ["sheets:spreadsheet", "sheets:spreadsheet:readonly", "drive:drive", "drive:drive:readonly"], (api, auth) => command === "info" ? sheets.spreadsheetInfo(api, auth, token) : command === "sheets" ? sheets.listSheets(api, auth, token) : command === "read" ? sheets.readRange(api, auth, token, range) : command === "clear" ? sheets.clearRange(api, auth, token, range, dryRun) : sheets.writeRange(api, auth, token, range, values, command, dryRun))
+      await execute(i, dryRun, ["sheets:spreadsheet", "drive:drive"], (api, auth) => command === "info" ? sheets.spreadsheetInfo(api, auth, token) : command === "sheets" ? sheets.listSheets(api, auth, token) : command === "read" ? sheets.readRange(api, auth, token, range) : command === "clear" ? sheets.clearRange(api, auth, token, range, dryRun) : sheets.writeRange(api, auth, token, range, values, command, dryRun))
     } })
   }
   for (const command of ["info", "tables", "fields", "records"] as const) {
@@ -106,7 +106,7 @@ export function tableRoutes(): Route[] {
         if (clientToken) base.validateClientToken(clientToken)
         const pages = paging ? page(i, command === "records" ? 500 : 100) : {}
         const dryRun = boolFlag(i.flags, "dry-run")
-        await execute(i, dryRun, writing ? ["bitable:app"] : ["bitable:app", "bitable:app:readonly"], (api, auth) => {
+        await execute(i, dryRun, ["bitable:app"], (api, auth) => {
           if (command === "info") return base.baseInfo(api, auth, app)
           if (command === "tables") return base.listTables(api, auth, app, pages)
           if (action === "delete" && (command === "fields" || command === "records")) return base.deleteResource(api, auth, app, table, command, id!, dryRun)

@@ -4,8 +4,7 @@ export const okrScope = "okr:okr"
 
 export const defaultUserScopes: readonly string[] = Object.freeze([
   "docx:document",
-  "drive:drive.metadata:readonly",
-  "drive:drive:readonly",
+  "drive:drive",
   "space:document:retrieve",
   "sheets:spreadsheet",
   "bitable:app",

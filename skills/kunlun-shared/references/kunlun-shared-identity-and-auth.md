@@ -20,7 +20,7 @@ kunlun-cli auth login
 kunlun-cli auth status
 ```
 
-`auth login` 请求 `auth scopes` 的 `default_scopes`，其中 `bitable:app` 用于多维表格，`okr:okr` 用于本人 OKR 查询和进展读写。读取 Base 后写入 OKR 可使用同一次默认授权。
+`auth login` 请求 `auth scopes` 的 `default_scopes`，其中 `bitable:app` 用于多维表格，`okr:okr` 用于本人 OKR 查询和进展读写，`drive:drive` 用于 `docs create --path` 按需创建文件夹。读取 Base 后写入 OKR 可使用同一次默认授权；旧登录态缺少新增权限时须重新 `auth login`。
 
 `--scope` 选择 `allowed_scopes` 中的非空子集，多个值用空格分隔。空值、未知项、通配符、重复参数和拼错参数直接报错。新增权限由维护者验证后随版本提供。
 

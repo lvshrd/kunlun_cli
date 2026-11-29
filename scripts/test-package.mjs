@@ -138,7 +138,7 @@ try {
   assert.equal(ok(["config", "show"]).secret_source, "missing")
   const scopes = ok(["auth", "scopes"])
   assert.equal(scopes.version, manifest.version)
-  assert.deepEqual(scopes.default_scopes, ["docx:document", "drive:drive.metadata:readonly", "drive:drive:readonly", "space:document:retrieve", "sheets:spreadsheet", "bitable:app", "okr:okr"])
+  assert.deepEqual(scopes.default_scopes, ["docx:document", "drive:drive", "space:document:retrieve", "sheets:spreadsheet", "bitable:app", "okr:okr"])
   assert.deepEqual(scopes.allowed_scopes, scopes.default_scopes)
   assert.equal(ok(["okr", "progress", "update", "--progress", "7333333333333333333", "--content", "Mock progress", "--dry-run"]).dry_run, true)
   // 无配置也应先拒绝非法授权参数，不能进入浏览器等待或返回缺凭证错误。

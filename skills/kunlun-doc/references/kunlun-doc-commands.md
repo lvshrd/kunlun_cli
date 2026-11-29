@@ -5,8 +5,8 @@
 | 任务 | 命令 |
 | --- | --- |
 | 本地模板 | `kunlun-cli docs template --output ./草稿.md`，不覆盖已有文件 |
-| 创建预览 | `kunlun-cli docs create --title "标题" --file ./草稿.md --dry-run` |
-| 创建 | 上述命令去掉 --dry-run |
+| 创建预览 | `kunlun-cli docs create --title "标题" --file ./草稿.md [--path "项目/子目录"] [--folder-token <token>] --dry-run` |
+| 创建 | 上述命令去掉 --dry-run；不传位置时 `location: personal root`，传 `--path` 时缺失目录按顺序新建 |
 | 搜索候选 | `kunlun-cli docs search --query "关键词" [--type doc,sheet,bitable,file,slides,mindnote] [--exact] [--limit 20] [--offset 0]`，仅 user |
 | 按完整标题读取 | `kunlun-cli docs read --name "完整标题"`，完整候选中唯一匹配 docx 才读取 |
 | 读取 | `kunlun-cli docs read --document <ID或docx链接>` |
@@ -20,9 +20,11 @@
 
 创建和追加的预览只处理本地正文，不能证明权限可用。修改预览会读取云端定位文本，但不写入；执行时带回预览 revision 可检查版本变化，不把预览本身当作锁定文档。
 
+`--path` 相对"我的空间"根目录，按 `/` 或 `\` 分段，逐层做完整名称精确匹配；同名多个返回 `error.type: ambiguous` 与候选，不自动选择。缺失目录及之后所有层级都会新建，创建顺序自上而下；中途失败时 `data.created_folders` 保留已建 token，不回滚、不重试。`--dry-run` 配合 `--path` 会读取目录树（`reads_performed: true`），返回 `existing_folders`、`folders_to_create` 和预计的 `folder_token`，但不创建任何目录或文档；纯本地正文预览则 `reads_performed: false`。`--path`、`--folder-token`、`--folder` 三者互斥。创建文件夹需要默认授权中的 `drive:drive`，旧登录态须重新 `auth login`。
+
 编辑要求在单个纯文本 run 的普通段落或一至三级标题内唯一匹配，不能跨 run，不支持空替换或批量替换。无法完整读取时拒绝编辑。修改后读回核对；网络错误不盲目重试。
 
-文档输入应为实际 docx ID / 链接，wiki 链接未解析。创建默认归属本人；分享仍由资源权限决定。
+文档输入应为实际 docx ID / 链接，wiki 链接未解析。创建默认归属本人并落在个人云空间根目录；`--path` 按名称解析我的空间内目录，`--folder-token` 仅接受字母、数字、下划线和连字符且可能指向共享空间，属于高级入口；分享仍由资源权限决定。
 
 只有名称时先搜索；默认请求全部六种类型，`--type` 接受上述枚举的逗号分隔子集（使用 bitable 而非 base，doc 而非 docx；doc 同时覆盖旧/新版文档）。候选返回 token/type/title/owner_id，明确 docx 附 document_id、bitable 附 app_token、sheet 附 spreadsheet_token、file 附 file_token。未知类型保留原始 token/type，不猜 ID。
 

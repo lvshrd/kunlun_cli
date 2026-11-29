@@ -5,9 +5,11 @@ import { printOk } from "../../output/envelope.ts"
 import { getBotToken } from "../../auth/tenant.ts"
 import { getUserToken } from "../../auth/user.ts"
 import { contentToBlocks } from "../../domain/docs/blocks.ts"
+import { ensureFolderPath, resolveFolderPath, type FolderRef } from "../../domain/docs/folders.ts"
 import { appendDocument, createDocument, documentIdFromInput, readDocument } from "../../domain/docs/service.ts"
 import { editDocument } from "../../domain/docs/edit.ts"
 import { documentTemplate } from "../../domain/docs/template.ts"
+import { identifier } from "../../domain/table-common.ts"
 import { documentUrl, resolveDocumentByName, searchDocuments, searchItemUrl, validateSearchInput } from "../../domain/docs/search.ts"
 import { requireApp } from "../../runtime.ts"
 import { boolFlag, strFlag } from "../args.ts"
@@ -18,7 +20,7 @@ import type { Invocation, Route } from "../route.ts"
 export function docsRoutes(): Route[] {
   return [
     { path: ["docs", "template"], summary: "Create a local UTF-8 procedure template without network access or overwriting files", run: template },
-    { path: ["docs", "create"], summary: "Create a cloud document from Markdown headings and paragraphs", run: create },
+    { path: ["docs", "create"], summary: "Create a cloud document; --path <folder/path> creates missing folders under my space, --folder-token <token> is advanced, neither defaults to personal root", run: create },
     { path: ["docs", "append"], summary: "Append content to an existing cloud document", run: append },
     { path: ["docs", "search"], summary: "Search visible resources; --query <text> [--type doc,sheet,bitable,file,slides,mindnote] [--exact] [--limit 20] [--offset 0]. Default: all types. Exact filters this page only; total/cursors remain unfiltered. User only.", run: search },
     { path: ["docs", "read"], summary: "Read a document with completeness diagnostics; --document <ID-or-URL> or --name <exact-title>; --raw includes raw blocks", run: read },
@@ -57,33 +59,69 @@ async function template(invocation: Invocation): Promise<void> {
 }
 
 async function create(invocation: Invocation): Promise<void> {
+  validateFlags(invocation, ["title", "file", "content", "stdin", "as", "folder", "folder-token", "path"], ["dry-run", "stdin"])
   const title = strFlag(invocation.flags, "title")
   if (!title) throw new CliError("usage", "Missing --title")
+  if (title.length > 800) throw new CliError("usage", "--title must be 1 to 800 characters")
   if (invocation.rest.length > 0) throw new CliError("usage", "docs create does not accept positional arguments")
+  const folder = strFlag(invocation.flags, "folder")
+  const folderTokenFlag = strFlag(invocation.flags, "folder-token")
+  const path = strFlag(invocation.flags, "path")
+  const selected = [folder !== undefined || folderTokenFlag !== undefined, path !== undefined].filter(Boolean).length
+  if (selected > 1) throw new CliError("usage", "Use only one of --path, --folder-token, or --folder")
+  if (folder && folderTokenFlag) throw new CliError("usage", "Use only one of --folder or --folder-token")
+  const folderToken = folderTokenFlag ?? folder
+  if (folderToken) identifier(folderToken, "folder token")
   const content = readBody(invocation.flags)
   const identity = identityOf(invocation)
+  const location = path ? "path" : folderToken ? "folder" : "personal root"
+  const blockCount = contentToBlocks(content).length
+
   if (boolFlag(invocation.flags, "dry-run")) {
+    if (!path) {
+      printOk({ dry_run: true, identity, title, block_count: blockCount, folder_token: folderToken ?? "", location, reads_performed: false })
+      return
+    }
+    const app = requireApp()
+    const plan = await resolveFolderPath(app.client, await tokenFor(app, identity), path)
     printOk({
       dry_run: true,
       identity,
       title,
-      block_count: contentToBlocks(content).length,
-      folder_token: strFlag(invocation.flags, "folder") ?? "",
+      block_count: blockCount,
+      path: plan.path,
+      location,
+      root_token: plan.root_token,
+      existing_folders: plan.existing,
+      folders_to_create: plan.to_create,
+      folder_token: plan.folder_token ?? null,
+      reads_performed: true,
     })
     return
   }
+
   const app = requireApp()
   const token = await tokenFor(app, identity)
+  let effectiveFolderToken = folderToken
+  let createdFolders: FolderRef[] = []
+  if (path) {
+    const ensured = await ensureFolderPath(app.client, token, path)
+    effectiveFolderToken = ensured.folder_token
+    createdFolders = ensured.created
+  }
   const created = await createDocument(app.client, token, {
     title,
     content,
-    folderToken: strFlag(invocation.flags, "folder"),
+    folderToken: effectiveFolderToken,
   })
   printOk({
     identity,
     document_id: created.documentId,
     title: created.title,
     block_count: created.blockCount,
+    folder_token: effectiveFolderToken ?? "",
+    location,
+    ...(path ? { path, created_folders: createdFolders } : {}),
     url: documentUrl(app.config.webBaseUrl, created.documentId),
   })
 }

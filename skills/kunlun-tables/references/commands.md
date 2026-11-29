@@ -72,4 +72,4 @@ kunlun-cli bitable records read --app APP_TOKEN --table TABLE_ID --record RECORD
 
 ## 权限
 
-表格写入需要 sheets:spreadsheet，多维表格使用 bitable:app；两项均纳入本版 auth scopes。后台开通后仍需本人 `auth login`，单纯刷新旧 token 不扩权。既有 drive:drive:readonly 可用于普通表格读取。应用权限、本人授权、资源访问权限及 Base 高级权限分别生效；遇拒绝保留诊断，不临时追加未知 scope。
+表格写入需要 sheets:spreadsheet，多维表格使用 bitable:app；两项均纳入本版 auth scopes。后台开通后仍需本人 `auth login`，单纯刷新旧 token 不扩权。既有 drive:drive 可用于云文档列表和普通表格相关读取。应用权限、本人授权、资源访问权限及 Base 高级权限分别生效；遇拒绝保留诊断，不临时追加未知 scope。

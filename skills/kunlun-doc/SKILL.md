@@ -9,7 +9,7 @@ description: "在本人昆仑智联云空间按名称或关键词搜索文档、
 
 ## 从需求到动作
 
-- 创建：把用户提供的资料整理成 UTF-8 Markdown 草稿，再用 `docs create --title ... --file ... --dry-run` 预览，随后按授权创建，读回核对并返回 ID / 可用链接。
+- 创建：把用户提供的资料整理成 UTF-8 Markdown 草稿，再用 `docs create --title ... --file ... --dry-run` 预览，随后按授权创建，读回核对并返回 ID / 可用链接。指定位置时优先用 `--path "项目/子目录"`，CLI 从我的空间根目录逐层按名称定位，目录不存在会按顺序新建；`--dry-run` 会读取目录树并返回 `existing_folders` / `folders_to_create`，不写入。不指定位置时 `location: personal root`。`--folder-token` 仍是高级入口，与 `--path` 互斥；用户只给文件夹名称时应优先 `--path`，不要向其索要 token。
 - 创建含表格的文档：先创建一次正文，再按 [kunlun-tables](../kunlun-tables/SKILL.md) 在返回的 document_id 中创建并嵌入表格。0.2.3 起三类均可用 JSON 一次初始化：native/sheet 用 values，bitable 用 fields 和 records；不要求先创建空资源再逐项填充。详见[三类表格创建流程](../kunlun-tables/references/create-with-tables.md)。Markdown 表格不会自动转换为云端表格。
 - 搜索定位：用户只给名称或关键词时，先用 `docs search --query <关键词>` 查候选，默认覆盖 doc（含 docx）、sheet、bitable、file、slides、mindnote；已知类型用 `--type bitable` 等缩小范围，支持逗号分隔。`--exact` 只筛选当前页的完整标题，不改变上游 total 和翻页位置；items 为空但 has_more=true 时仍需翻页。依据标题、类型及所有者定位，有同名时消歧，不自动选择第一条。搜索范围是本人可见，不等于本人所有。翻页同时传 next_offset / next_limit；窗口耗尽不声称已经搜完。
 - 搜索到表格：bitable 的 app_token 交给 `bitable tables --app`，sheet 的 spreadsheet_token 交给 `sheets info --spreadsheet`，随后按 [kunlun-tables](../kunlun-tables/SKILL.md) 操作。file 返回 file_token；文件、幻灯片和思维笔记目前仅支持发现，不能用 docs read 读取其正文。搜索结果仅 docx 在配置网页根地址后附 URL；未配置且返回候选含 docx 时给出 warning，其他类型不猜网页路由。
@@ -24,7 +24,7 @@ description: "在本人昆仑智联云空间按名称或关键词搜索文档、
 
 ## 执行原则
 
-默认用户身份。明确的创建、追加、修改请求就是对应范围的操作授权；用户要求“先给我看”时，给出预览后等用户确认再写入。避免重复要求已给出的同一授权。
+默认用户身份。明确的创建、追加、修改请求就是对应范围的操作授权；用户要求“先给我看”时，给出预览后等用户确认再写入。用户明确给出 `--path` 时即授权按需创建缺失目录，但同名多个会返回 ambiguous 候选，不能自动选择。避免重复要求已给出的同一授权。
 
 搜索和按名称读取只支持 user。权限不足时保留诊断，不自动换 bot 或扩 scope；本地 auth scopes 清单不能证明后台和本人已授权。搜索异常不说成没有文档，零结果只表示本次查询未找到可见候选。
 

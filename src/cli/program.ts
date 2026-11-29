@@ -58,6 +58,7 @@ export function formatHelp(routes: Route[]): string {
     "  kunlun-cli docs template --output ./procedure.md",
     '  kunlun-cli docs create --title "Procedure" --file ./procedure.md --dry-run',
     '  kunlun-cli docs create --title "Procedure" --file ./procedure.md',
+    '  kunlun-cli docs create --title "Weekly report" --path "Project/Weekly" --dry-run',
     "  kunlun-cli docs read --document <document_id>",
     '  kunlun-cli docs search --query "Procedure"',
     '  kunlun-cli docs read --name "Exact document title"',

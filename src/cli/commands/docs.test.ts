@@ -113,13 +113,52 @@ test("搜索参数错误、互斥目标和 bot 身份在网络前拒绝", async 
 test("搜索上游权限错误保留诊断，不回退 bot、不自动重新登录", async () => {
   await withApp(async invoke => {
     const result = await invoke(["docs", "search", "--query", "规程"], [{ code: 99991679, msg: "permission denied", error: {
-      permission_violations: [{ subject: "drive:drive:readonly", type: "action_privilege_required" }],
+      permission_violations: [{ subject: "drive:drive", type: "action_privilege_required" }],
     } }])
     assert.equal(result.code, 1)
     assert.equal(result.payload.error.type, "api")
     assert.match(result.payload.error.hint, /fixed release scopes/)
     assert.equal(result.requests.length, 1)
     assert.doesNotMatch(JSON.stringify(result.payload), /test-user-token|test-secret/)
+  })
+})
+
+test("docs create --path 先解析目录树，dry-run 只读并展示待建目录", async () => {
+  await withApp(async invoke => {
+    const root = { code: 0, data: { token: "fld_root" } }
+    const rootFiles = { code: 0, data: { files: [{ type: "folder", name: "项目Workspace", token: "fld_project" }], has_more: false } }
+    const projectFiles = { code: 0, data: { files: [{ type: "docx", name: "已有文档", token: "dox_1" }], has_more: false } }
+    const doc = { code: 0, data: { document: { document_id: "dox_new" } } }
+
+    const conflicting = await invoke(["docs", "create", "--title", "新文档", "--path", "项目Workspace/新目录", "--folder-token", "fld_x"], [])
+    assert.equal(conflicting.code, 1)
+    assert.equal(conflicting.payload.error.type, "usage")
+    assert.equal(conflicting.requests.length, 0)
+
+    const dryRun = await invoke(["docs", "create", "--title", "新文档", "--path", "项目Workspace/新目录", "--dry-run"], [root, rootFiles, projectFiles])
+    assert.equal(dryRun.code, 0)
+    assert.equal(dryRun.payload.data.location, "path")
+    assert.equal(dryRun.payload.data.reads_performed, true)
+    assert.equal(dryRun.payload.data.folder_token, null)
+    assert.deepEqual(dryRun.payload.data.existing_folders.map((item: any) => item.token), ["fld_project"])
+    assert.deepEqual(dryRun.payload.data.folders_to_create.map((item: any) => item.name), ["新目录"])
+    assert.equal(dryRun.requests.length, 3)
+    assert.ok(dryRun.requests.every(request => request.init?.method === "GET"))
+
+    const created = await invoke(["docs", "create", "--title", "新文档", "--path", "项目Workspace/新目录"], [
+      root, rootFiles, projectFiles,
+      { code: 0, data: { token: "fld_new" } },
+      doc,
+    ])
+    assert.equal(created.code, 0)
+    assert.equal(created.payload.data.location, "path")
+    assert.equal(created.payload.data.folder_token, "fld_new")
+    assert.equal(created.payload.data.created_folders[0].token, "fld_new")
+    const write = created.requests[3]
+    assert.equal(write?.url.pathname, "/open-apis/drive/v1/files/create_folder")
+    assert.deepEqual(JSON.parse(String(write?.init?.body)), { name: "新目录", folder_token: "fld_project" })
+    assert.equal(created.requests[4]?.url.pathname, "/open-apis/docx/v1/documents")
+    assert.deepEqual(JSON.parse(String(created.requests[4]?.init?.body)), { title: "新文档", folder_token: "fld_new" })
   })
 })
 
@@ -176,7 +215,7 @@ async function withApp(body: (invoke: (args: string[], responses: unknown[]) => 
     process.env.KUNLUN_CONFIG_DIR = dir
     saveConfig(dir, { ...defaultConfig, appId: "cli_test", openBaseUrl: "https://open.example.com", webBaseUrl })
     saveSecret(dir, "test-secret")
-    saveUserSession(dir, { accessToken: "test-user-token", refreshToken: "", expiresAt: Date.now() + 3_600_000, refreshExpiresAt: 0, openId: "ou_test", name: "test", scope: "drive:drive:readonly" })
+    saveUserSession(dir, { accessToken: "test-user-token", refreshToken: "", expiresAt: Date.now() + 3_600_000, refreshExpiresAt: 0, openId: "ou_test", name: "test", scope: "drive:drive" })
     await body(async (args, responses) => {
       const requests: InvocationResult["requests"] = []
       globalThis.fetch = async (url, init) => {

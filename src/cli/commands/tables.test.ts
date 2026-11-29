@@ -69,7 +69,7 @@ test("table CLI validates before loading credentials and previews are completely
     assert.equal(url.payload().error.type, "unsupported")
     writeFileSync(path.join(dir, "config.json"), JSON.stringify({ appId: "cli_test" }))
     writeFileSync(path.join(dir, "app-secret"), "mock-secret")
-    writeFileSync(path.join(dir, "user-session.json"), JSON.stringify({ accessToken: "mock-token", scope: "docx:document drive:drive:readonly", expiresAt: Date.now() + 3600000 }))
+    writeFileSync(path.join(dir, "user-session.json"), JSON.stringify({ accessToken: "mock-token", scope: "docx:document drive:drive", expiresAt: Date.now() + 3600000 }))
     const denied = await capture([...base, "--json", '{"fields":{"Task":"Plan"}}'])
     assert.equal(denied.code, 1)
     assert.equal(denied.payload().error.type, "auth")
