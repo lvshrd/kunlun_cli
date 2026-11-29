@@ -4,6 +4,7 @@ import { apiRoutes } from "./commands/api.ts"
 import { authRoutes } from "./commands/auth.ts"
 import { configRoutes } from "./commands/config.ts"
 import { doctorRoutes } from "./commands/doctor.ts"
+import { commentsRoutes } from "./commands/comments.ts"
 import { docsRoutes } from "./commands/docs.ts"
 import { skillsRoutes } from "./commands/skills.ts"
 import { tableRoutes } from "./commands/tables.ts"
@@ -19,6 +20,7 @@ export function allRoutes(): Route[] {
     ...doctorRoutes(),
     ...apiRoutes(),
     ...docsRoutes(),
+    ...commentsRoutes(),
     ...docTableRoutes(),
     ...tableRoutes(),
     ...okrRoutes(),

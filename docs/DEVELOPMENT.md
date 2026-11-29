@@ -51,7 +51,7 @@ npm run check
 node src/main.ts auth scopes
 ```
 
-`auth login` 请求 `default_scopes` 中的六项权限，其中 `okr:okr` 覆盖本人 OKR 查询和进展读写，`drive:drive` 同时覆盖云文档列表和 `docs create --path` 按需创建文件夹。原先的 `drive:drive.metadata:readonly` / `drive:drive:readonly` 被 `drive:drive` 覆盖，已从清单移除。需要缩小授权范围时，用 `auth login --scope "..."` 从 `allowed_scopes` 选取子集；旧登录态不会自动获得新增权限，须重新 `auth login`。[默认授权清单](../README.md#默认授权)
+`auth login` 请求 `default_scopes` 中的六项权限，其中 `okr:okr` 覆盖本人 OKR 查询和进展读写，`drive:drive` 同时覆盖云文档列表、评论和 `docs create --path` 按需创建文件夹。原先的 `drive:drive.metadata:readonly` / `drive:drive:readonly` 被 `drive:drive` 覆盖，已从清单移除。需要缩小授权范围时，用 `auth login --scope "..."` 从 `allowed_scopes` 选取子集；旧登录态不会自动获得新增权限，须重新 `auth login`。[默认授权清单](../README.md#默认授权)
 
 应用后台权限、用户本人同意和目标资源访问权限分别生效。后台新增权限或刷新 token 不会扩大旧授权；支持的权限开通后重新 `auth login`。扩展到新权限需按后文开发流程验证并随版本交付。
 
@@ -163,12 +163,13 @@ node src/main.ts docs search --query "CLI 开发测试"
 | 创建文档与位置 | [创建文档](https://open.fklzl.cnpc.com.cn/document/ukTMukTMukTM/uUDN04SN0QjL1QDN/document-docx/docx-v1/document/create)（`folder_token` 不传表示根目录） | `src/domain/docs/service.ts` |
 | 目录树与自动建目录 | [我的空间根元数据](https://open.fklzl.cnpc.com.cn/document/ukTMukTMukTM/ugTNzUjL4UzM14CO1MTN/get-root-folder-meta)、[文件夹清单](https://open.fklzl.cnpc.com.cn/document/uAjLw4CM/ukTMukTMukTM/reference/drive-v1/file/list)、[新建文件夹](https://open.fklzl.cnpc.com.cn/document/uAjLw4CM/ukTMukTMukTM/reference/drive-v1/file/create_folder) | `src/domain/docs/folders.ts` |
 | 关键词搜索 | [搜索云文档](https://open.fklzl.cnpc.com.cn/document/ukTMukTMukTM/ugDM4UjL4ADO14COwgTN) | `src/domain/docs/search.ts` |
+| 全文评论 | [添加全文评论](https://open.fklzl.cnpc.com.cn/document/uAjLw4CM/ukTMukTMukTM/reference/drive-v1/file-comment/create)、[获取云文档所有评论](https://open.fklzl.cnpc.com.cn/document/uAjLw4CM/ukTMukTMukTM/reference/drive-v1/file-comment/list)、[解决/恢复评论](https://open.fklzl.cnpc.com.cn/document/uAjLw4CM/ukTMukTMukTM/reference/drive-v1/file-comment/patch)、[获取回复列表](https://open.fklzl.cnpc.com.cn/document/uAjLw4CM/ukTMukTMukTM/reference/drive-v1/file-comment-reply/list) | `src/domain/docs/comments.ts` |
 | DocX 结构与嵌入资源 | [Block 数据结构](https://open.fklzl.cnpc.com.cn/document/ukTMukTMukTM/uUDN04SN0QjL1QDN/document-docx/docx-v1/data-structure/block) | `src/domain/docs/read.ts` |
 | 普通表格及嵌入表格创建 | [创建嵌套块](https://open.fklzl.cnpc.com.cn/document/ukTMukTMukTM/uUDN04SN0QjL1QDN/document-docx/docx-v1/document-block-descendant/create)、[创建块](https://open.fklzl.cnpc.com.cn/document/ukTMukTMukTM/uUDN04SN0QjL1QDN/document-docx/docx-v1/document-block-children/create) | `src/domain/docs/tables.ts` |
 | Sheets 元数据与区域读写 | [查询工作表](https://open.fklzl.cnpc.com.cn/document/ukTMukTMukTM/uUDN04SN0QjL1QDN/sheets-v3/spreadsheet-sheet/query)、[读取范围](https://open.fklzl.cnpc.com.cn/document/ukTMukTMukTM/ugTMzUjL4EzM14COxMTN)、[写入范围](https://open.fklzl.cnpc.com.cn/document/ukTMukTMukTM/uAjMzUjLwIzM14CMyMTN)、[支持写入的数据类型](https://open.fklzl.cnpc.com.cn/document/ukTMukTMukTM/ugjN1UjL4YTN14CO2UTN) | `src/domain/sheets/service.ts` |
 | Base 字段与记录 | [列出字段](https://open.fklzl.cnpc.com.cn/document/uAjLw4CM/ukTMukTMukTM/reference/bitable-v1/app-table-field/list)、[查询记录](https://open.fklzl.cnpc.com.cn/document/uAjLw4CM/ukTMukTMukTM/reference/bitable-v1/app-table-record/search)、[新增记录](https://open.fklzl.cnpc.com.cn/document/uAjLw4CM/ukTMukTMukTM/reference/bitable-v1/app-table-record/create)、[更新记录](https://open.fklzl.cnpc.com.cn/document/uAjLw4CM/ukTMukTMukTM/reference/bitable-v1/app-table-record/update) | `src/domain/bitable/service.ts`、`initialize.ts` |
 
-当前适配路径可从源码检索：文档位于 `/open-apis/docx/v1/documents`，搜索使用 `/open-apis/suite/docs-api/search/object`，Sheets 使用 v2 values / v3 元数据，Base 使用 `/open-apis/bitable/v1/apps`，目录解析使用 `/open-apis/drive/explorer/v2/root_folder/meta` 与 `/open-apis/drive/v1/files`（响应字段为 `files`，不是 `items`），建目录使用 `/open-apis/drive/v1/files/create_folder`。这些是当前实现契约，扩展前仍需逐项核实目标环境。若目标部署返回权限错误，按发布流程验证，不从上游报错直接扩 scope。
+当前适配路径可从源码检索：文档位于 `/open-apis/docx/v1/documents`，搜索使用 `/open-apis/suite/docs-api/search/object`，Sheets 使用 v2 values / v3 元数据，Base 使用 `/open-apis/bitable/v1/apps`，评论使用 `/open-apis/drive/v1/files/:file_token/comments` 且 `file_type` 为必填查询参数，目录解析使用 `/open-apis/drive/explorer/v2/root_folder/meta` 与 `/open-apis/drive/v1/files`（响应字段为 `files`，不是 `items`），建目录使用 `/open-apis/drive/v1/files/create_folder`。这些是当前实现契约，扩展前仍需逐项核实目标环境。评论接口官方文档列出 `docs:doc`、`docs:document.comment:*`、`drive:drive`、`drive:drive:readonly`、`sheets:spreadsheet` 等任一可用权限，现有权限已可调用，并非因评论新增 scope；`drive:drive` 是为 `docs create --path` 创建文件夹加入固定清单的。若目标部署返回权限错误，按发布流程验证，不从上游报错直接扩 scope。该部署未提供新增回复接口，回复只能列取、修改和删除。
 
 未封装的接口可用 `api` 命令做开发探测，例如预览一个只读请求：
 
