@@ -47,7 +47,7 @@ kunlun-cli docs tables write --document <document_id> --table <block_id> --file 
 kunlun-cli docs tables write --document <document_id> --table <block_id> --file native.json --revision <读取所得revision>
 ```
 
-write 替换整张表的普通单元格文字，矩阵须与表尺寸一致；最多50格，每格至多一个text run，保留其样式。写空字符串可清空文字，保留表格结构。read 最多81格，要求未合并、每格一个纯文本段落；遇复杂内容会拒绝，不丢弃后重建。--revision 检查写前读取的版本；平台未提供严格原子保护，仍需检查写后结果。
+write 替换整张表的普通单元格文字，矩阵须与表尺寸一致；最多50格，每格至多一个text run，且表格不能有合并单元格或单元格内多段文字。写空字符串可清空文字，保留表格结构。read 最多10000格，可读取合并跨度（输出 `merge_info`）与单元格内多段纯文字（用换行连接）；复杂富文本或结构异常会拒绝，不丢弃后重建。--revision 检查写前读取的版本；平台未提供严格原子保护，仍需检查写后结果。
 
 ## 创建并初始化电子表格
 

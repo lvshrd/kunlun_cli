@@ -11,6 +11,10 @@ import { readDocument } from "./service.ts"
 export type TableKind = "native" | "sheet" | "bitable"
 export interface CreateTableInput { type: TableKind; rows?: number; columns?: number; values?: unknown; base?: unknown; title?: string; clientToken?: string; dryRun?: boolean }
 
+const maxNativeTableCells = 10_000
+
+interface MergeSpan { row_span: number; col_span: number }
+
 export function nativeValues(value: unknown): string[][] {
   if (!Array.isArray(value) || !value.length || value.length > 9 || !Array.isArray(value[0]) || !value[0].length || value[0].length > 9) throw new CliError("usage", "Native table values must be a nonempty rectangular matrix, at most 9 rows by 9 columns")
   const columns = value[0].length
@@ -116,24 +120,42 @@ async function nativeSnapshot(api: OpenApi, token: string, document: string, tab
   const table = blocks.get(blockId)
   if (!table || table.block_type !== 31) throw new CliError("unsupported", "The block is not a native DocX table; use sheets/bitable for embedded resources")
   const body = objectOf(table.table, "native table"), property = objectOf(body.property, "table property")
-  const rows = Number(property.row_size), columns = Number(property.column_size)
-  if (![rows, columns].every(n => Number.isSafeInteger(n) && n > 0) || rows * columns > 81 || !Array.isArray(body.cells) || body.cells.length !== rows * columns) throw new CliError("unsupported", "This command supports complete native tables with at most 81 unmerged cells")
-  if (Array.isArray(property.merge_info) && property.merge_info.some(m => !isRecord(m) || m.row_span !== 1 || m.col_span !== 1)) throw new CliError("unsupported", "Merged native tables are not supported")
+  const rows = Number(property.row_size), columns = Number(property.column_size), cellCount = rows * columns
+  if (![rows, columns].every(n => Number.isSafeInteger(n) && n > 0) || cellCount > maxNativeTableCells || !Array.isArray(body.cells) || body.cells.length !== cellCount) throw new CliError("unsupported", `This command supports complete native tables with at most ${maxNativeTableCells} cells`)
+  const mergeInfo = parseMergeInfo(property.merge_info, cellCount)
   const cells = body.cells.map(cellId => {
     const cell = blocks.get(String(cellId))
-    if (!cell || cell.block_type !== 32 || !Array.isArray(cell.children) || cell.children.length !== 1) throw new CliError("unsupported", "Each native cell must contain exactly one plain paragraph")
-    const paragraph = blocks.get(String(cell.children[0]))
-    const paragraphBody = paragraph?.text
-    if (!paragraph || paragraph.block_type !== 2 || !isRecord(paragraphBody) || !Array.isArray(paragraphBody.elements) || paragraphBody.elements.some(e => !isRecord(e) || Object.keys(e).some(k => k !== "text_run") || !isRecord(e.text_run) || typeof e.text_run.content !== "string") || (Array.isArray(paragraph.children) && paragraph.children.length)) throw new CliError("unsupported", "Rich or nested native cell content is not supported")
-    return { cell_id: String(cellId), paragraph_id: identifier(String(paragraph.block_id), "paragraph block ID"), paragraph, value: paragraphBody.elements.map(e => e.text_run.content).join("") }
+    if (!cell || cell.block_type !== 32 || !Array.isArray(cell.children)) throw new CliError("unsupported", "Each native cell must be a DocX table cell")
+    const paragraphs = cell.children.map(childId => blocks.get(String(childId)))
+    if (paragraphs.some(paragraph => !paragraph || paragraph.block_type !== 2 || (Array.isArray(paragraph.children) && paragraph.children.length))) throw new CliError("unsupported", "Rich or nested native cell content is not supported")
+    const lines = paragraphs.map(paragraph => {
+      const paragraphBody = paragraph?.text
+      const elements = isRecord(paragraphBody) && Array.isArray(paragraphBody.elements) ? paragraphBody.elements : []
+      if (elements.some(element => !isRecord(element) || Object.keys(element).some(key => key !== "text_run") || !isRecord(element.text_run) || typeof element.text_run.content !== "string")) throw new CliError("unsupported", "Rich native cell content is not supported")
+      return elements.map(element => String((element as { text_run: { content: string } }).text_run.content)).join("")
+    })
+    const paragraph = paragraphs.length === 1 ? paragraphs[0] : undefined
+    return { cell_id: String(cellId), paragraph_id: paragraph ? identifier(String(paragraph.block_id), "paragraph block ID") : undefined, paragraph, paragraph_count: paragraphs.length, value: lines.join("\n") }
   })
-  return { document_id: id, block_id: blockId, revision: doc.revision, rows, columns, cells }
+  return { document_id: id, block_id: blockId, revision: doc.revision, rows, columns, merge_info: mergeInfo, cells }
 }
 
 export async function readNativeTable(api: OpenApi, token: string, document: string, tableId: string) {
   const snapshot = await nativeSnapshot(api, token, document, tableId)
   return { document_id: snapshot.document_id, block_id: snapshot.block_id, revision: snapshot.revision, rows: snapshot.rows, columns: snapshot.columns,
-    values: Array.from({ length: snapshot.rows }, (_, r) => snapshot.cells.slice(r * snapshot.columns, (r + 1) * snapshot.columns).map(c => c.value)), complete: true, completeness_scope: "native_cell_text" }
+    values: Array.from({ length: snapshot.rows }, (_, r) => snapshot.cells.slice(r * snapshot.columns, (r + 1) * snapshot.columns).map(c => c.value)),
+    merge_info: snapshot.merge_info, complete: true, completeness_scope: "native_cell_text_and_merge_info" }
+}
+
+function parseMergeInfo(value: unknown, count: number): MergeSpan[] {
+  if (value === undefined) return Array.from({ length: count }, () => ({ row_span: 1, col_span: 1 }))
+  if (!Array.isArray(value) || value.length !== count) throw new CliError("unsupported", "Invalid native table merge information")
+  return value.map(item => {
+    if (!isRecord(item)) throw new CliError("unsupported", "Invalid native table merge information")
+    const rowSpan = Number(item.row_span), colSpan = Number(item.col_span)
+    if (![rowSpan, colSpan].every(n => Number.isSafeInteger(n) && n > 0)) throw new CliError("unsupported", "Invalid native table merge information")
+    return { row_span: rowSpan, col_span: colSpan }
+  })
 }
 
 export async function writeNativeTable(api: OpenApi, token: string, document: string, tableId: string, raw: unknown, options: { dryRun?: boolean; revision?: number } = {}) {
@@ -142,14 +164,16 @@ export async function writeNativeTable(api: OpenApi, token: string, document: st
   if (options.revision !== undefined && (!Number.isSafeInteger(options.revision) || options.revision < 0)) throw new CliError("usage", "--revision must be a nonnegative integer")
   if (options.dryRun) return { ...target, dry_run: true, values, permission_check: "pending", resource_check: "pending", required_scope: "docx:document" }
   const snapshot = await nativeSnapshot(api, token, id, blockId)
+  if (snapshot.merge_info.some(span => span.row_span !== 1 || span.col_span !== 1)) throw new CliError("unsupported", "Merged native tables can be read but not written")
+  if (snapshot.cells.some(cell => cell.paragraph_count !== 1 || !cell.paragraph)) throw new CliError("unsupported", "Native cells with multiple paragraphs can be read but not written")
   if (values.length !== snapshot.rows || values[0]!.length !== snapshot.columns) throw new CliError("usage", "Native values must match the existing table dimensions")
   if (options.revision !== undefined && snapshot.revision !== options.revision) throw new CliError("conflict", "The document revision changed; read the table again before writing")
   const flat = values.flat()
   const requests = snapshot.cells.map((cell, i) => {
-    const elements = (cell.paragraph.text as { elements: Record<string, unknown>[] }).elements
+    const elements = (cell.paragraph!.text as { elements: Record<string, unknown>[] }).elements
     if (elements.length > 1) throw new CliError("unsupported", "Native writes require at most one text run per cell; no cells were changed")
     const element = elements[0]
-    return { block_id: cell.paragraph_id, update_text_elements: element ? { elements: [{ ...element, text_run: { ...element.text_run as object, content: flat[i]! } }] } : text(flat[i]!) }
+    return { block_id: cell.paragraph_id!, update_text_elements: element ? { elements: [{ ...element, text_run: { ...element.text_run as object, content: flat[i]! } }] } : text(flat[i]!) }
   })
   if (requests.length > 50) throw new CliError("unsupported", "Native writes support at most 50 cells per request; no cells were changed")
   let result: unknown

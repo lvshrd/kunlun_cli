@@ -114,18 +114,65 @@ test("failed creation and failed verification retain the document, block and ide
   assert.equal(verify.calls.filter(c => c.method === "POST").length, 1)
 })
 
-test("native reads retain the matrix, reject merged/rich cells and never treat a sheet as native", async () => {
+test("native reads retain the matrix and expose merge spans", async () => {
   const good = mock(pages(native([["A", "B"], ["C", "D"]])))
   assert.deepEqual((await readNativeTable(good.api, "token", "doc1", "table1")).values, [["A", "B"], ["C", "D"]])
-  for (const mode of ["merged", "rich", "sheet", "missing"]) {
+  const merged = native([["A"], ["B"]])
+  const mergedTable = merged[1] as { table: { property: { merge_info: unknown[] } } }
+  mergedTable.table.property.merge_info = [{ row_span: 2, col_span: 1 }, { row_span: 1, col_span: 1 }]
+  const result = await readNativeTable(mock(pages(merged)).api, "token", "doc1", "table1")
+  assert.deepEqual(result.values, [["A"], ["B"]])
+  assert.deepEqual(result.merge_info, [{ row_span: 2, col_span: 1 }, { row_span: 1, col_span: 1 }])
+})
+
+test("native reads join plain paragraphs inside a cell", async () => {
+  const blocks: Record<string, unknown>[] = native([["A"]])
+  const cell = blocks[2] as { children: string[] }
+  cell.children.push("text_extra")
+  blocks.push({ block_id: "text_extra", block_type: 2, parent_id: "cell_0_0", text: { elements: [{ text_run: { content: "B" } }] } })
+  const result = await readNativeTable(mock(pages(blocks)).api, "token", "doc1", "table1")
+  assert.equal(result.values[0]![0], "A\nB")
+})
+
+test("native writes still refuse cells with multiple paragraphs", async () => {
+  const blocks: Record<string, unknown>[] = native([["A"]])
+  const cell = blocks[2] as { children: string[] }
+  cell.children.push("text_extra")
+  blocks.push({ block_id: "text_extra", block_type: 2, parent_id: "cell_0_0", text: { elements: [{ text_run: { content: "B" } }] } })
+  const { api, calls } = mock(pages(blocks))
+  await assert.rejects(() => writeNativeTable(api, "token", "doc1", "table1", [["New"]]),
+    (err: unknown) => err instanceof CliError && err.type === "unsupported" && /multiple paragraphs/.test(err.message))
+  assert.equal(calls.some(c => c.method === "PATCH"), false)
+})
+
+test("native reads allow tables larger than the old 81-cell limit", async () => {
+  const values = Array.from({ length: 10 }, (_, r) => Array.from({ length: 10 }, (_, c) => `${r}-${c}`))
+  const result = await readNativeTable(mock(pages(native(values))).api, "token", "doc1", "table1")
+  assert.equal(result.values.length, 10)
+  assert.equal(result.values[0]!.length, 10)
+  assert.deepEqual(result.values[9], values[9])
+})
+
+test("native reads reject rich cells, wrong resource types and incomplete blocks", async () => {
+  for (const mode of ["rich", "sheet", "missing", "bad_merge"]) {
     const blocks: Record<string, unknown>[] = native([["A"]])
-    if (mode === "merged") (blocks[1]!.table as { property: { merge_info: unknown[] } }).property.merge_info = [{ row_span: 2, col_span: 1 }]
     if (mode === "rich") blocks[3]!.text = { elements: [{ mention_user: { user_id: "ou1" } }] }
     if (mode === "sheet") blocks[1]!.block_type = 30
     if (mode === "missing") blocks.pop()
+    if (mode === "bad_merge") (blocks[1]!.table as { property: { merge_info: unknown[] } }).property.merge_info = [{ row_span: 0, col_span: 1 }]
     const { api } = mock(pages(blocks))
     await assert.rejects(() => readNativeTable(api, "token", "doc1", "table1"), (err: unknown) => err instanceof CliError && err.type === "unsupported")
   }
+})
+
+test("native writes still refuse merged tables that can be read", async () => {
+  const merged = native([["A"], ["B"]])
+  const mergedTable = merged[1] as { table: { property: { merge_info: unknown[] } } }
+  mergedTable.table.property.merge_info = [{ row_span: 2, col_span: 1 }, { row_span: 1, col_span: 1 }]
+  const { api, calls } = mock(pages(merged))
+  await assert.rejects(() => writeNativeTable(api, "token", "doc1", "table1", [["New"], ["Other"]]),
+    (err: unknown) => err instanceof CliError && err.type === "unsupported" && /read but not written/.test(err.message))
+  assert.equal(calls.some(c => c.method === "PATCH"), false)
 })
 
 test("native edits preserve run styles, check dimensions/revision and verify the written values", async () => {
