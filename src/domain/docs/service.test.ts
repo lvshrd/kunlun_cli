@@ -56,6 +56,39 @@ test("读取文档时翻页并抽出文本", async () => {
   assert.equal("raw_blocks" in result, false)
 })
 
+test("只读用户因显式 revision 被拒时改为读取当前版本", async () => {
+  const queries: Array<Record<string, string> | undefined> = []
+  const api: OpenApi = {
+    async call(request) {
+      if (!request.path.endsWith("/blocks")) return { data: { document: { revision_id: 578 } } }
+      queries.push(request.query)
+      if (request.query?.document_revision_id !== undefined) {
+        throw new CliError("api", "forBidden", undefined, { http_status: 403, upstream: { code: 1770032, msg: "forBidden" } })
+      }
+      return { data: { items: [{ text: { elements: [{ text_run: { content: "当前版本" } }] } }], has_more: false } }
+    },
+  }
+  const result = await readDocument(api, "token", "dox_1")
+  assert.equal(result.markdown, "当前版本")
+  assert.equal(result.revision, 578)
+  assert.equal(queries.length, 2)
+  assert.equal(queries[0]?.document_revision_id, "578")
+  assert.equal(queries[1]?.document_revision_id, undefined)
+})
+
+test("其他 403 不触发读取降级重试", async () => {
+  let calls = 0
+  const api: OpenApi = {
+    async call(request) {
+      if (!request.path.endsWith("/blocks")) return { data: { document: { revision_id: 7 } } }
+      calls++
+      throw new CliError("api", "forBidden", undefined, { http_status: 403, upstream: { code: 9999999, msg: "forBidden" } })
+    },
+  }
+  await assert.rejects(() => readDocument(api, "token", "dox_1"), /forBidden/)
+  assert.equal(calls, 1)
+})
+
 test("完整分页与内容转换完整性分别报告，原始块仅按需返回", async () => {
   const items = [{ block_id: "table", block_type: 31, table: {} }]
   const api = readApi(() => ({ data: { items, has_more: false } }))
