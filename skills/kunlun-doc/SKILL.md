@@ -9,7 +9,7 @@ description: "在本人昆仑智联云空间按名称或关键词搜索文档、
 
 ## 从需求到动作
 
-- 创建：把用户提供的资料整理成 UTF-8 Markdown 草稿，再用 `docs create --title ... --file ... --dry-run` 预览，随后按授权创建，读回核对并返回 ID / 可用链接。指定位置时优先用 `--path "项目/子目录"`，CLI 从我的空间根目录逐层按名称定位，目录不存在会按顺序新建；`--dry-run` 会读取目录树并返回 `existing_folders` / `folders_to_create`，不写入。不指定位置时 `location: personal root`。`--folder-token` 仍是高级入口，与 `--path` 互斥；用户只给文件夹名称时应优先 `--path`，不要向其索要 token。
+- 创建：把用户提供的资料整理成 UTF-8 Markdown 草稿，再用 `docs create --title ... --file ... --dry-run` 预览，随后按授权创建，读回核对并返回 ID / 可用链接。草稿中的标题、引用、有序/无序列表（含嵌套）、待办、代码块、分割线和行内样式会转换为昆仑原生文档块，而不是当成纯文本；`docs append` 使用相同转换。指定位置时优先用 `--path "项目/子目录"`，CLI 从我的空间根目录逐层按名称定位，目录不存在会按顺序新建；`--dry-run` 会读取目录树并返回 `existing_folders` / `folders_to_create`，不写入。不指定位置时 `location: personal root`。`--folder-token` 仍是高级入口，与 `--path` 互斥；用户只给文件夹名称时应优先 `--path`，不要向其索要 token。
 - 创建含表格的文档：先创建一次正文，再按 [kunlun-tables](../kunlun-tables/SKILL.md) 在返回的 document_id 中创建并嵌入表格。0.2.3 起三类均可用 JSON 一次初始化：native/sheet 用 values，bitable 用 fields 和 records；不要求先创建空资源再逐项填充。详见[三类表格创建流程](../kunlun-tables/references/create-with-tables.md)。Markdown 表格不会自动转换为云端表格。
 - 评论：先 `docs comments list --file-token <document_id>` 查看全文评论；新增用 `docs comments create --file-token <document_id> --text <内容> --dry-run` 预览再执行。改正文用 `docs comments update --file-token <document_id> --comment <id> --text <新内容> [--dry-run]`，CLI 自动定位评论的首条 reply，用户无需提供 reply_id，执行后读回核对 `verified: true`。读取单条用 `get --comment <id>`，解决或重开用 `resolve --comment <id> [--solved=false]`，成功后同样返回 `verified: true`；未确认时停止说明，不声称已成功。回复只能列取、修改和删除（`docs comments replies ...`），平台没有新增回复接口，用户要求“回复某条评论”时明确说明当前不能新建，可改为新增一条全文评论并讲清差异。
 - 搜索定位：用户只给名称或关键词时，先用 `docs search --query <关键词>` 查候选，默认覆盖 doc（含 docx）、sheet、bitable、file、slides、mindnote；已知类型用 `--type bitable` 等缩小范围，支持逗号分隔。`--exact` 只筛选当前页的完整标题，不改变上游 total 和翻页位置；items 为空但 has_more=true 时仍需翻页。依据标题、类型及所有者定位，有同名时消歧，不自动选择第一条。搜索范围是本人可见，不等于本人所有。翻页同时传 next_offset / next_limit；窗口耗尽不声称已经搜完。
@@ -22,7 +22,7 @@ description: "在本人昆仑智联云空间按名称或关键词搜索文档、
 - 删除块：先用 `docs blocks list --document <ID>` 按 `block_id / block_type / text_preview` 定位目标，再用 `docs blocks delete --document <ID> --block <id1,id2> --dry-run` 预览待删区间和 revision，确认后执行（可带 `--revision`）。删除嵌入引用（sheet/bitable/board）还需显式 `--allow-embedded`，并明确告知用户文档引用与底层资源是否受影响尚未在目标环境实测；不得删除根块、表格单元格或嵌套目标中的父子块同时删除。删后核对 `verified: true` 与非目标块未被改动，结果不明时保留 `client_token` 先读回，不重试。
 - 搜索结果保留 type/token；只把明确为 docx 的 document_id 交给现有读取和编辑命令，不把旧版 doc 或未知类型 token 当作 docx ID。找到目标后追加和修改仍使用 ID。不要用重新创建整篇文档代替未获授权的原文修改。
 
-参数与格式边界见[命令参考](references/kunlun-doc-commands.md)。正文目前支持三级标题与普通段落；唯一文本修改保留所修改文本段的样式，不支持跨多个文本 run 或复杂块。
+参数与格式边界见[命令参考](references/kunlun-doc-commands.md)。正文 Markdown 会转换为原生块（一至九级标题、引用、有序/无序及嵌套列表、待办、代码块、分割线、行内加粗/斜体/删除线/行内代码/链接），读取时按 Markdown 回显；唯一文本修改保留所修改文本段的样式，不支持跨多个文本 run 或复杂块。
 
 ## 执行原则
 

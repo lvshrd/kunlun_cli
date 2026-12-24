@@ -1,7 +1,7 @@
 import type { CallRequest, OpenApi } from "../../client/http.ts"
 import { CliError } from "../../errors.ts"
 import { isRecord, str } from "../../json.ts"
-import { chunk, contentToBlocks, type DocBlock } from "./blocks.ts"
+import { chunk, flattenNodes, parseMarkdown, type BlockNode, type DocBlock } from "./blocks.ts"
 import { identifier } from "../table-common.ts"
 import { inspectBlocks } from "./read.ts"
 
@@ -29,10 +29,11 @@ export async function createDocument(
   })
   const documentId = documentIdOf(created)
   if (!documentId) throw new CliError("api", "The document was created, but the response is missing document_id", undefined, { upstream: created })
-  const blocks = contentToBlocks(input.content)
-  if (blocks.length > 0) {
+  const nodes = parseMarkdown(input.content)
+  const blockCount = flattenNodes(nodes).length
+  if (blockCount > 0) {
     try {
-      await appendBlocks(api, token, documentId, blocks)
+      await appendBlocks(api, token, documentId, nodes)
     } catch (err) {
       if (err instanceof CliError) {
         throw new CliError(err.type, `The document was created, but writing its content failed: ${err.message}`, err.hint, {
@@ -43,14 +44,15 @@ export async function createDocument(
       throw err
     }
   }
-  return { documentId, title: input.title, blockCount: blocks.length }
+  return { documentId, title: input.title, blockCount }
 }
 
 export async function appendDocument(api: OpenApi, token: string, documentId: string, content: string): Promise<number> {
-  const blocks = contentToBlocks(content)
-  if (blocks.length === 0) throw new CliError("usage", "No document content to write")
-  await appendBlocks(api, token, documentId, blocks)
-  return blocks.length
+  const nodes = parseMarkdown(content)
+  const blockCount = flattenNodes(nodes).length
+  if (blockCount === 0) throw new CliError("usage", "No document content to write")
+  await appendBlocks(api, token, documentId, nodes)
+  return blockCount
 }
 
 export async function readDocument(api: OpenApi, token: string, documentId: string, options: { raw?: boolean } = {}) {
@@ -121,19 +123,55 @@ function isHistoricalRevisionForbidden(err: unknown): boolean {
   return isRecord(upstream) && (upstream.code === 1770032 || upstream.code === "1770032")
 }
 
-async function appendBlocks(api: OpenApi, token: string, documentId: string, blocks: DocBlock[]): Promise<void> {
-  let index = await childCount(api, token, documentId)
-  for (const batch of chunk(blocks, batchSize)) {
-    const request: CallRequest = {
-      method: "POST",
-      path: `/open-apis/docx/v1/documents/${encodeURIComponent(documentId)}/blocks/${encodeURIComponent(documentId)}/children`,
-      token,
-      query: { document_revision_id: "-1" },
-      body: { children: batch, index },
+async function appendBlocks(api: OpenApi, token: string, documentId: string, nodes: BlockNode[]): Promise<void> {
+  const rootIndex = await childCount(api, token, documentId)
+  await appendToParent(api, token, documentId, documentId, nodes, rootIndex)
+}
+
+async function appendToParent(
+  api: OpenApi, token: string, documentId: string, parentId: string, nodes: BlockNode[], startIndex: number,
+): Promise<void> {
+  let index = startIndex
+  let i = 0
+  while (i < nodes.length) {
+    if (nodes[i]!.children.length === 0) {
+      const batch: DocBlock[] = []
+      while (i < nodes.length && nodes[i]!.children.length === 0 && batch.length < batchSize) {
+        batch.push(nodes[i]!.block)
+        i++
+      }
+      await postChildren(api, token, documentId, parentId, batch, index)
+      index += batch.length
+      continue
     }
-    await api.call(request)
-    index += batch.length
+    const item = nodes[i]!
+    const response = await postChildren(api, token, documentId, parentId, [item.block], index)
+    index++
+    const createdId = createdBlockIds(response)[0]
+    if (!createdId) throw new CliError("api", "Cannot create nested blocks: the response is missing the parent block_id", undefined, { upstream: response })
+    await appendToParent(api, token, documentId, createdId, item.children, 0)
+    i++
   }
+}
+
+async function postChildren(
+  api: OpenApi, token: string, documentId: string, parentId: string, children: DocBlock[], index: number,
+): Promise<unknown> {
+  const request: CallRequest = {
+    method: "POST",
+    path: `/open-apis/docx/v1/documents/${encodeURIComponent(documentId)}/blocks/${encodeURIComponent(parentId)}/children`,
+    token,
+    query: { document_revision_id: "-1" },
+    body: { children, index },
+  }
+  return api.call(request)
+}
+
+function createdBlockIds(body: unknown): string[] {
+  const root = isRecord(body) ? body : {}
+  const data = isRecord(root.data) ? root.data : root
+  const children = Array.isArray(data.children) ? data.children : []
+  return children.map((item) => isRecord(item) ? str(item.block_id) : undefined).filter((id): id is string => Boolean(id))
 }
 
 async function childCount(api: OpenApi, token: string, documentId: string): Promise<number> {

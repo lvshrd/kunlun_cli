@@ -1,6 +1,9 @@
 import type { OpenApi } from "../../client/http.ts"
 import { CliError } from "../../errors.ts"
 import { isRecord, str } from "../../json.ts"
+import { textFields } from "./markdown.ts"
+
+const editableFields = Object.entries(textFields).filter(([type]) => Number(type) !== 1).map(([, field]) => field)
 
 export async function editDocument(
   api: OpenApi, token: string, documentId: string,
@@ -23,7 +26,7 @@ export async function editDocument(
     const pageData = isRecord(result) && isRecord(result.data) ? result.data : {}
     for (const block of Array.isArray(pageData.items) ? pageData.items : []) {
       if (!isRecord(block) || !str(block.block_id)) continue
-      for (const field of ["text", "heading1", "heading2", "heading3"]) {
+      for (const field of editableFields) {
         const body = block[field]
         if (!isRecord(body) || !Array.isArray(body.elements)) continue
         // 不重建复杂富文本，避免丢失提及、多个样式段或其他非文本内容。

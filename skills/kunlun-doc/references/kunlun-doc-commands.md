@@ -35,7 +35,7 @@
 
 评论命令的 `--file-token` 可直接使用 `docs create` 返回的 document_id。`--file-type` 默认 `docx`；新增评论只接受 `doc`/`docx`，列取、读取、解决状态和回复操作还接受 `sheet`/`file`/`slides`。评论输出把每条 reply 的 `text_run` 文本拼成可读 `text`，并保留 `is_whole`、`quote`（局部评论引用的原文）、`replies`；不保真 at、链接、图片等元素，`--raw` 才返回平台原始评论对象。创建、修改、删除、解决均支持 `--dry-run` 离线预览；`resolve` 执行后会读回核对 `verified`，不一致时按失败处理。平台没有提供新增回复接口，因此 CLI 不能新建线程回复；可以列出、修改、删除已有回复，也可以新增和修改全文评论（`docs comments update` 自动改首条 reply，用户无需接触 reply_id）。
 
-编辑要求在单个纯文本 run 的普通段落或一至三级标题内唯一匹配，不能跨 run，不支持空替换或批量替换。无法完整读取时拒绝编辑。修改后读回核对；网络错误不盲目重试。
+编辑要求在单个纯文本 run 的普通段落、一至九级标题、列表项、引用、待办或代码块内唯一匹配，不能跨 run，不支持空替换或批量替换。无法完整读取时拒绝编辑。修改后读回核对；网络错误不盲目重试。
 
 文档输入应为实际 docx ID / 链接，wiki 链接未解析。创建默认归属本人并落在个人云空间根目录；`--path` 按名称解析我的空间内目录，`--folder-token` 仅接受字母、数字、下划线和连字符且可能指向共享空间，属于高级入口；分享仍由资源权限决定。
 
@@ -57,7 +57,7 @@ kunlun-cli sheets info --spreadsheet <搜索返回的spreadsheet_token>
 搜索 limit 为 1～50、offset 非负，offset + limit 必须小于 200。下一页同时传 next_offset 和 next_limit；search_window_exhausted=true 表示有更多数据但已到接口窗口上限，需要缩小关键词。空结果、权限错误和响应异常分别处理；不扩大当前版本固定权限。后台与实际接口仍需真实环境验收。
 
 
-Markdown正文写入支持三级标题和普通段落；表格不会从Markdown自动转换，但可通过docs tables专用命令创建并嵌入。三类表格的完整初始化及验收流程见[创建含三类表格的文档](../../kunlun-tables/references/create-with-tables.md)。复杂表格结构、代码块、列表和截图尚未封装；全文读取也不保真。整篇文档删除、移动、重命名尚无快捷命令；正文块删除仅接受明确的 block_id，不支持按自然语言文本直接删除，删除嵌入引用需 `--allow-embedded` 且底层资源影响待实测确认。
+Markdown 正文写入会转换为昆仑原生块：一至九级标题（`heading1`~`heading9`）、引用（`quote`）、有序编号列表（`ordered`，自动续号或指定起始编号）、无序列表（`bullet`）、缩进嵌套列表、待办（`todo`）、代码块（`code`）、分割线（`divider`），以及行内加粗、斜体、删除线、行内代码和链接；嵌套列表通过父块 ID 逐层写入。表格不会从 Markdown 自动转换，但可通过 `docs tables` 专用命令创建并嵌入，三类表格的完整初始化及验收流程见[创建含三类表格的文档](../../kunlun-tables/references/create-with-tables.md)。图片、截图、多栏和复杂富文本样式尚未封装；全文读取为文本提取契约，不保证样式、链接之外元素的保真导出。整篇文档删除、移动、重命名尚无快捷命令；正文块删除仅接受明确的 block_id，不支持按自然语言文本直接删除，删除嵌入引用需 `--allow-embedded` 且底层资源影响待实测确认。
 
 读取先获取文档 revision，所有页固定该版本。原有 markdown / block_count 字段保留，新增：
 
