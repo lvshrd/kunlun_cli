@@ -18,6 +18,34 @@ test("创建文档后按批追加正文", async () => {
   assert.equal((writes[1]?.body as { index: number }).index, 50)
 })
 
+test("嵌套列表先创建父块再按其返回的 block_id 写入子块", async () => {
+  const calls: CallRequest[] = []
+  const api: OpenApi = {
+    async call(request) {
+      calls.push(request)
+      if (request.method === "POST" && request.path === "/open-apis/docx/v1/documents") {
+        return { code: 0, data: { document: { document_id: "dox_1" } } }
+      }
+      if (request.method === "GET") return { code: 0, data: { block: { children: [] } } }
+      if (request.path.endsWith("/blocks/dox_1/children")) {
+        return { code: 0, data: { children: [{ block_id: "parent_1", block_type: 12 }] } }
+      }
+      if (request.path.endsWith("/blocks/parent_1/children")) {
+        return { code: 0, data: { children: [{ block_id: "child_1", block_type: 12 }] } }
+      }
+      return { code: 0, data: {} }
+    },
+  }
+  const created = await createDocument(api, "token", { title: "嵌套", content: "- 父项\n  - 子项" })
+  assert.equal(created.blockCount, 2)
+  const writes = calls.filter((call) => call.method === "POST" && call.path.endsWith("/children"))
+  assert.equal(writes.length, 2)
+  assert.match(writes[0]?.path ?? "", /\/blocks\/dox_1\/children$/)
+  assert.deepEqual((writes[0]?.body as { children: unknown[] }).children.map((item) => (item as { block_type: number }).block_type), [12])
+  assert.match(writes[1]?.path ?? "", /\/blocks\/parent_1\/children$/)
+  assert.equal((writes[1]?.body as { index: number }).index, 0)
+})
+
 test("正文写入失败时仍返回已创建的文档 ID", async () => {
   const calls: CallRequest[] = []
   const api: OpenApi = {
