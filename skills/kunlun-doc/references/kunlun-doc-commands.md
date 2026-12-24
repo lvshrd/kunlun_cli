@@ -14,6 +14,9 @@
 | 追加 | `kunlun-cli docs append --document <ID> --file ./补充.md`，支持 --dry-run |
 | 精确修改预览 | `kunlun-cli docs edit --document <ID> --find "原文" --replace "新文" --dry-run` |
 | 执行修改 | 去掉 --dry-run，并传入预览返回的 `--revision <版本>` |
+| 列出块及 ID | `kunlun-cli docs blocks list --document <ID或docx链接> [--type text,heading3] [--revision <N>]` |
+| 删除块预览 | `kunlun-cli docs blocks delete --document <ID或docx链接> --block <id1,id2> [--revision <N>] [--allow-embedded] --dry-run` |
+| 执行删除块 | 去掉 --dry-run；按 block_id 反查父块与索引，合并相邻区间、降序调用 `batch_delete`，删后读回核对非目标块未变 |
 | 创建并嵌入表格 | `kunlun-cli docs tables create --document <ID> --type native|sheet|bitable [--title <小节>]` |
 | 读取原生普通表格 | `kunlun-cli docs tables read --document <ID> --table <block_id>` |
 | 修改原生表格文字 | `kunlun-cli docs tables write --document <ID> --table <block_id> --file <values.json> [--revision <N>] [--dry-run]` |
@@ -54,7 +57,7 @@ kunlun-cli sheets info --spreadsheet <搜索返回的spreadsheet_token>
 搜索 limit 为 1～50、offset 非负，offset + limit 必须小于 200。下一页同时传 next_offset 和 next_limit；search_window_exhausted=true 表示有更多数据但已到接口窗口上限，需要缩小关键词。空结果、权限错误和响应异常分别处理；不扩大当前版本固定权限。后台与实际接口仍需真实环境验收。
 
 
-Markdown正文写入支持三级标题和普通段落；表格不会从Markdown自动转换，但可通过docs tables专用命令创建并嵌入。三类表格的完整初始化及验收流程见[创建含三类表格的文档](../../kunlun-tables/references/create-with-tables.md)。复杂表格结构、代码块、列表和截图尚未封装；全文读取也不保真。文档删除、移动、重命名尚无快捷命令。
+Markdown正文写入支持三级标题和普通段落；表格不会从Markdown自动转换，但可通过docs tables专用命令创建并嵌入。三类表格的完整初始化及验收流程见[创建含三类表格的文档](../../kunlun-tables/references/create-with-tables.md)。复杂表格结构、代码块、列表和截图尚未封装；全文读取也不保真。整篇文档删除、移动、重命名尚无快捷命令；正文块删除仅接受明确的 block_id，不支持按自然语言文本直接删除，删除嵌入引用需 `--allow-embedded` 且底层资源影响待实测确认。
 
 读取先获取文档 revision，所有页固定该版本。原有 markdown / block_count 字段保留，新增：
 

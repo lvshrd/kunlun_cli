@@ -6,6 +6,7 @@ import { configRoutes } from "./commands/config.ts"
 import { doctorRoutes } from "./commands/doctor.ts"
 import { commentsRoutes } from "./commands/comments.ts"
 import { docsRoutes } from "./commands/docs.ts"
+import { docBlockRoutes } from "./commands/docs-blocks.ts"
 import { skillsRoutes } from "./commands/skills.ts"
 import { tableRoutes } from "./commands/tables.ts"
 import { docTableRoutes } from "./commands/doc-tables.ts"
@@ -20,6 +21,7 @@ export function allRoutes(): Route[] {
     ...doctorRoutes(),
     ...apiRoutes(),
     ...docsRoutes(),
+    ...docBlockRoutes(),
     ...commentsRoutes(),
     ...docTableRoutes(),
     ...tableRoutes(),

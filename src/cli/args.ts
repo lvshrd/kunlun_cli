@@ -1,7 +1,7 @@
 import { CliError } from "../errors.ts"
 import type { Flags } from "./route.ts"
 
-const BOOLEAN_FLAGS = new Set(["stdin", "dry-run", "app-secret-stdin", "help", "version", "no-browser", "force", "raw", "all", "exact", "is-whole", "is-solved", "solved"])
+const BOOLEAN_FLAGS = new Set(["stdin", "dry-run", "app-secret-stdin", "help", "version", "no-browser", "force", "raw", "all", "exact", "is-whole", "is-solved", "solved", "allow-embedded"])
 
 export interface ParsedArgs {
   positionals: string[]
@@ -30,7 +30,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     const name = eq === -1 ? token.slice(2) : token.slice(2, eq)
     const inline = eq === -1 ? undefined : token.slice(eq + 1)
     if (!name) throw new CliError("usage", "Option names must not be empty")
-    if (Object.hasOwn(flags, name)) throw new CliError("usage", `Option --${name} must not be repeated`, "Pass multiple scopes in a single --scope value, separated by spaces.")
+    if (Object.hasOwn(flags, name)) throw new CliError("usage", `Option --${name} must not be repeated`, "Pass multiple values in a single option value instead of repeating the option.")
     if (BOOLEAN_FLAGS.has(name)) {
       if (inline !== undefined && inline !== "true" && inline !== "false") {
         throw new CliError("usage", `--${name} is a boolean option; invalid value: ${inline}`)
